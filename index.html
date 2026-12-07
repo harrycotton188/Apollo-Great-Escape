@@ -1,0 +1,473 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#f5d68b">
+<title>Apollo's Great Escape</title>
+<style>
+:root {
+  --cream:#fff2cb;
+  --gold:#e7b94f;
+  --pink:#e653b6;
+  --ink:#49331e;
+}
+* { box-sizing:border-box; }
+body {
+  margin:0; min-height:100vh;
+  background:#f5d68b;
+  color:var(--ink);
+  font-family:system-ui,-apple-system,sans-serif;
+  display:flex; justify-content:center;
+}
+.game {
+  width:100%; max-width:520px;
+  min-height:100vh; padding:12px;
+  display:flex; flex-direction:column; gap:12px;
+}
+header { text-align:center; }
+h1 {
+  font-size:clamp(24px,6vw,34px);
+  margin:4px 0; color:#a85b20;
+  text-shadow:1px 2px #fff0bd;
+}
+.subtitle { font-size:12px; font-weight:700; }
+.stats {
+  display:flex; justify-content:space-around;
+  background:#fff0c4; border-radius:14px;
+  padding:10px; font-weight:800;
+}
+.scene {
+  height:180px; position:relative; overflow:hidden;
+  border:4px solid #fff0c4; border-radius:18px;
+  background:linear-gradient(#f8dc9b 0 55%,#dfc078 55%);
+}
+.scene:before {
+  content:""; position:absolute; left:-5%;
+  top:65%; width:110%; height:3px;
+  background:#c39b56; transform:rotate(-5deg);
+}
+.cloud {
+  position:absolute; top:15px; left:12px;
+  font-size:27px; opacity:.8;
+}
+.character {
+  position:absolute; bottom:32px;
+  display:flex; flex-direction:column;
+  align-items:center; transition:left .45s;
+}
+.character .face { font-size:48px; line-height:1.1; }
+.character small {
+  background:#fff4d5; border-radius:9px;
+  padding:2px 7px; font-weight:900; font-size:11px;
+}
+#apollo { left:8%; }
+#harry { left:76%; }
+#athena {
+  position:absolute; top:8px; right:12px;
+  font-size:27px;
+}
+#message {
+  position:absolute; left:0; right:0; bottom:5px;
+  text-align:center; font-size:12px; font-weight:800;
+  color:#754b23;
+}
+.progress {
+  height:9px; background:#e8c68b;
+  border-radius:20px; overflow:hidden;
+  margin-top:8px;
+}
+#chase {
+  height:100%; width:0%; background:#e35a43;
+  transition:width .3s;
+}
+.board-wrap {
+  background:#fff0c4; border-radius:17px;
+  padding:10px;
+}
+.board-title {
+  display:flex; justify-content:space-between;
+  align-items:center; font-size:13px;
+  font-weight:900; margin-bottom:9px;
+}
+#board {
+  display:grid; gap:3px;
+  width:100%;
+}
+.tile {
+  aspect-ratio:1;
+  min-width:0; border:0; border-radius:5px;
+  color:white; font-size:clamp(16px,4.5vw,25px);
+  font-weight:1000; cursor:pointer;
+  box-shadow:0 3px 0 rgba(0,0,0,.17);
+  touch-action:manipulation;
+  display:flex; align-items:center;
+  justify-content:center;
+  transition:transform .12s,opacity .15s;
+}
+.tile:active { transform:scale(.88); }
+.tile:disabled { cursor:default; }
+.tile.empty {
+  background:rgba(255,255,255,.15);
+  box-shadow:none; pointer-events:none;
+}
+.tile.cleared {
+  opacity:0; transform:scale(.3);
+  pointer-events:none;
+}
+.tile.blocked { animation:shake .22s; }
+@keyframes shake {
+  0%,100% {transform:translateX(0)}
+  25% {transform:translateX(-4px)}
+  75% {transform:translateX(4px)}
+}
+.instructions {
+  text-align:center; font-size:12px;
+  line-height:1.5; padding:4px;
+}
+.actions { display:flex; gap:9px; }
+button.action {
+  flex:1; padding:12px 6px; border:0;
+  border-radius:12px; background:#a85b20;
+  color:white; font-weight:900; font-size:13px;
+  cursor:pointer;
+}
+button.action.secondary { background:#806c51; }
+.overlay {
+  position:fixed; inset:0; z-index:5;
+  display:none; align-items:center;
+  justify-content:center; padding:20px;
+  background:rgba(55,37,19,.65);
+}
+.overlay.show { display:flex; }
+.dialog {
+  width:100%; max-width:350px;
+  background:#fff2ce; border-radius:22px;
+  padding:24px; text-align:center;
+  box-shadow:0 12px 35px #39250b55;
+}
+.dialog .big { font-size:65px; }
+.dialog h2 { margin:6px; color:#a85b20; }
+.dialog p { font-size:14px; line-height:1.5; }
+.dialog button {
+  background:#dc7b29; color:white;
+  border:0; border-radius:12px;
+  padding:13px 22px; font-weight:900;
+  font-size:15px; cursor:pointer;
+}
+footer { text-align:center; font-size:10px; opacity:.65; }
+</style>
+</head>
+<body>
+<div class="game">
+  <header>
+    <h1>🐾 Apollo's Great Escape!</h1>
+    <div class="subtitle">ATHENA'S MISSION: SAVE HARRY!</div>
+  </header>
+
+  <div class="stats">
+    <span>⭐ <span id="score">0</span></span>
+    <span>LEVEL <span id="level">1</span></span>
+    <span>❤️ <span id="lives">3</span></span>
+  </div>
+
+  <section class="scene">
+    <div class="cloud">☁️ 🌤️</div>
+    <div id="athena">👧</div>
+    <div class="character" id="apollo">
+      <div class="face" id="apolloFace">🐈</div>
+      <small>APOLLO</small>
+    </div>
+    <div class="character" id="harry">
+      <div class="face">🏃🏻</div>
+      <small>HARRY</small>
+    </div>
+    <div id="message">Apollo is coming! Run, Harry!</div>
+  </section>
+
+  <div class="progress"><div id="chase"></div></div>
+
+  <section class="board-wrap">
+    <div class="board-title">
+      <span>🧩 ESCAPE PUZZLE</span>
+      <span id="remaining">ARROWS: 0</span>
+    </div>
+    <div id="board"></div>
+  </section>
+
+  <div class="instructions">
+    👆 Tap an arrow to send it flying off the board.<br>
+    Its path must be completely clear!<br>
+    Clear every arrow before Apollo catches Harry.
+  </div>
+
+  <div class="actions">
+    <button class="action" id="hint">💡 Hint</button>
+    <button class="action secondary" id="sound">🔊 Sound ON</button>
+    <button class="action secondary" id="restart">↻ Restart</button>
+  </div>
+  <footer>Made with mischief and ginger fur. 🧡</footer>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="dialog">
+    <div class="big" id="endEmoji">🎉</div>
+    <h2 id="endTitle">Level complete!</h2>
+    <p id="endText"></p>
+    <button id="continue">Continue</button>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const dirs = [
+  {dr:-1,dc:0,symbol:"⬆"},
+  {dr:1,dc:0,symbol:"⬇"},
+  {dr:0,dc:-1,symbol:"⬅"},
+  {dr:0,dc:1,symbol:"➡"}
+];
+const colours = ["#d7a52e","#e5b944","#13b9bd","#198ed0","#365fc1","#8553c9","#e44da8"];
+let level=1, score=0, lives=3, sound=true;
+let board=[], cleared=0, chase=0, hintCell=null;
+let original=[];
+
+try {
+  const saved=JSON.parse(localStorage.getItem("apollo-save"));
+  if(saved) {
+    level=Math.max(1,saved.level||1);
+    score=Math.max(0,saved.score||0);
+  }
+} catch(e) {}
+
+function save() {
+  try {
+    localStorage.setItem("apollo-save",JSON.stringify({level,score}));
+  } catch(e) {}
+}
+
+function beep(freq=450,duration=.09) {
+  if(!sound) return;
+  try {
+    const ctx=new (window.AudioContext||window.webkitAudioContext)();
+    const osc=ctx.createOscillator();
+    const gain=ctx.createGain();
+    osc.frequency.value=freq;
+    osc.connect(gain); gain.connect(ctx.destination);
+    gain.gain.setValueAtTime(.09,ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+duration);
+    osc.start(); osc.stop(ctx.currentTime+duration);
+    osc.onended=()=>ctx.close();
+  } catch(e) {}
+}
+
+function dimensions() {
+  return {
+    rows: Math.min(11,6+Math.floor(level/3)),
+    cols: Math.min(9,7+Math.floor(level/5))
+  };
+}
+
+function canExit(b,r,c,d,rows,cols) {
+  let nr=r+dirs[d].dr, nc=c+dirs[d].dc;
+  while(nr>=0&&nr<rows&&nc>=0&&nc<cols) {
+    if(b[nr*cols+nc]) return false;
+    nr+=dirs[d].dr;
+    nc+=dirs[d].dc;
+  }
+  return true;
+}
+
+// Build the puzzle backwards: every newly added arrow
+// has a clear exit, so the finished puzzle is solvable.
+function generate() {
+  const {rows,cols}=dimensions();
+  const b=Array(rows*cols).fill(null);
+  const count=Math.min(rows*cols-3,Math.floor(rows*cols*(.43+Math.min(level*.008,.15))));
+  let placed=0, attempts=0;
+
+  while(placed<count&&attempts<rows*cols*80) {
+    attempts++;
+    const i=Math.floor(Math.random()*b.length);
+    if(b[i]) continue;
+    const r=Math.floor(i/cols), c=i%cols;
+    const choices=[0,1,2,3].sort(()=>Math.random()-.5);
+    const d=choices.find(x=>canExit(b,r,c,x,rows,cols));
+    if(d===undefined) continue;
+    b[i]={d,id:i,colour:colours[Math.min(6,Math.floor(Math.random()*colours.length))]};
+    placed++;
+  }
+  return {b,rows,cols};
+}
+
+function startLevel() {
+  const generated=generate();
+  board=generated.b;
+  original=board.map(x=>x?{...x}:null);
+  cleared=0; chase=0; hintCell=null;
+  $("level").textContent=level;
+  $("score").textContent=score;
+  $("lives").textContent="❤️".repeat(lives);
+  $("apollo").style.left="8%";
+  $("harry").style.left="76%";
+  $("apolloFace").textContent="🐈";
+  $("message").textContent="Apollo is coming! Run, Harry!";
+  $("chase").style.width="0%";
+  render();
+  save();
+}
+
+function render() {
+  const {rows,cols}=dimensions();
+  const el=$("board");
+  el.style.gridTemplateColumns=`repeat(${cols},1fr)`;
+  el.innerHTML="";
+  board.forEach((tile,i)=>{
+    const btn=document.createElement("button");
+    btn.className="tile"+(!tile?" empty":"");
+    btn.type="button";
+    btn.setAttribute("aria-label",tile?
+      ["Up arrow","Down arrow","Left arrow","Right arrow"][tile.d]:"Empty");
+    if(tile) {
+      btn.textContent=dirs[tile.d].symbol;
+      btn.style.background=tile.colour;
+      if(hintCell===i) {
+        btn.style.outline="4px solid #fff";
+        btn.style.outlineOffset="-3px";
+      }
+      btn.addEventListener("click",()=>tap(i));
+    } else {
+      btn.disabled=true;
+    }
+    el.appendChild(btn);
+  });
+  $("remaining").textContent="ARROWS: "+(board.filter(Boolean).length);
+}
+
+function tap(i) {
+  const tile=board[i];
+  if(!tile) return;
+  const {rows,cols}=dimensions();
+  const r=Math.floor(i/cols), c=i%cols;
+  if(!canExit(board,r,c,tile.d,rows,cols)) {
+    beep(160,.15);
+    const btn=$("board").children[i];
+    btn.classList.remove("blocked");
+    void btn.offsetWidth;
+    btn.classList.add("blocked");
+    $("message").textContent="Blocked! Try another arrow, Athena!";
+    return;
+  }
+  board[i]=null;
+  cleared++;
+  score+=10;
+  hintCell=null;
+  beep(600+Math.random()*300);
+  const btn=$("board").children[i];
+  btn.classList.add("cleared");
+  $("score").textContent=score;
+  $("remaining").textContent="ARROWS: "+(board.filter(Boolean).length);
+  $("message").textContent="Nice one! Apollo is getting grumpy!";
+  $("apolloFace").textContent=cleared%4===0?"😾":"🐈";
+  if(board.every(x=>!x)) {
+    setTimeout(win,300);
+    return;
+  }
+  if(cleared%6===0) {
+    $("harry").style.left=Math.max(48,76-cleared*1.1)+"%";
+  }
+  save();
+}
+
+function findHint() {
+  const {rows,cols}=dimensions();
+  for(let i=0;i<board.length;i++) {
+    const t=board[i];
+    if(t&&canExit(board,Math.floor(i/cols),i%cols,t.d,rows,cols))
+      return i;
+  }
+  return -1;
+}
+
+$("hint").addEventListener("click",()=>{
+  const i=findHint();
+  if(i<0) return;
+  hintCell=i;
+  render();
+  $("message").textContent="Try this arrow, Athena! 💡";
+  beep(800);
+});
+
+function win() {
+  level++;
+  score+=50;
+  save();
+  showEnd("🎉","Harry escaped!",
+    "You did it, Athena! Harry got away and Apollo is having a tantrum. +50 bonus points!");
+}
+
+function showEnd(emoji,title,message) {
+  $("endEmoji").textContent=emoji;
+  $("endTitle").textContent=title;
+  $("endText").textContent=message;
+  $("continue").textContent="Play next level!";
+  $("overlay").classList.add("show");
+  beep(750,.3);
+}
+
+function lose() {
+  $("endEmoji").textContent="😹";
+  $("endTitle").textContent="Apollo caught Harry!";
+  $("endText").textContent="Oh no! Apollo was too quick. Have another go!";
+  $("continue").textContent="Try again";
+  $("overlay").classList.add("show");
+}
+
+$("continue").addEventListener("click",()=>{
+  $("overlay").classList.remove("show");
+  if($("endTitle").textContent==="Apollo caught Harry!") {
+    lives=3;
+  }
+  startLevel();
+});
+
+$("restart").addEventListener("click",()=>{
+  lives=3;
+  startLevel();
+});
+
+$("sound").addEventListener("click",()=>{
+  sound=!sound;
+  $("sound").textContent=sound?"🔊 Sound ON":"🔇 Sound OFF";
+});
+
+function tick() {
+  // A blocked move gives Apollo a little extra time.
+  // The chase advances as the puzzle gets harder.
+  chase=Math.min(100,chase);
+}
+
+const originalTap=tap;
+tap=function(i) {
+  if(!board[i]) return;
+  const {rows,cols}=dimensions();
+  const t=board[i];
+  const valid=canExit(board,Math.floor(i/cols),i%cols,t.d,rows,cols);
+  if(!valid) {
+    chase+=Math.max(3,Math.floor(20/Math.sqrt(level)));
+    $("chase").style.width=chase+"%";
+    $("apollo").style.left=Math.min(58,8+chase*.45)+"%";
+    $("message").textContent="Apollo is getting closer! 😼";
+    if(chase>=100) {
+      lose();
+    }
+    return;
+  }
+  originalTap(i);
+}
+
+$("level").textContent=level;
+startLevel();
+</script>
+</body>
+</html>
