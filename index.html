@@ -148,6 +148,12 @@ button:focus-visible{outline:3px solid rgba(255,255,255,.9);outline-offset:3px}
 @media(max-height:680px){#app{gap:0}.topbar{height:48px}#boardArea{min-height:150px}.tray-panel{height:78px;margin-bottom:2px;padding:8px 8px}.tool{width:40px;height:40px;min-width:40px}}
 @media(max-width:390px){#app{padding-left:10px;padding-right:10px}.topbar{height:50px}#solved{font-size:22px}.tool{width:41px;height:41px;min-width:41px}.tray-panel{height:82px;border-radius:26px}#tray{gap:2px}}
 @media(prefers-reduced-motion:reduce){.cat-model,.apollo,.slot,#board{animation:none!important;transition:none!important}}
+@media(pointer:coarse){
+  .cat-model{animation:none;filter:none}
+  .cat-tail,.cat-ear{filter:none}
+  .tool,.tray-panel{backdrop-filter:none}
+  #boardArea::before{filter:none;opacity:.12}
+}
 </style>
 </head>
 <body>
@@ -262,17 +268,27 @@ function catModel(){
   </span>`;
 }
 function inside(x,y){return y>=0&&y<current.shape.length&&x>=0&&x<current.shape[0].length&&current.shape[y][x]==="."}
-function catAt(x,y,ignoreId=null){return cats.find(c=>c.active&&c.id!==ignoreId&&c.x===x&&c.y===y)}
 function findRoute(cat){
-  const height=current.shape.length,queue=[{x:cat.x,y:cat.y,path:[[cat.x,cat.y]]}],seen=new Set([cat.x+","+cat.y]);
+  const height=current.shape.length,queue=[[cat.x,cat.y]],startKey=cat.x+","+cat.y;
+  const seen=new Set([startKey]),previous=new Map(),occupied=new Set();
+  for(const other of cats)if(other.active&&other.id!==cat.id)occupied.add(other.x+","+other.y);
   const dirs=[[0,1],[1,0],[-1,0],[0,-1]];
   for(let i=0;i<queue.length;i++){
-    const node=queue[i];
-    if(node.y===height-1)return node.path;
+    const [x0,y0]=queue[i];
+    if(y0===height-1){
+      const path=[[x0,y0]];
+      let key=x0+","+y0;
+      while(key!==startKey){
+        key=previous.get(key);
+        const [x,y]=key.split(",").map(Number);
+        path.push([x,y]);
+      }
+      return path.reverse();
+    }
     for(const [dx,dy] of dirs){
-      const x=node.x+dx,y=node.y+dy,key=x+","+y;
-      if(seen.has(key)||!inside(x,y)||(current.walls||[]).some(([wx,wy])=>wx===x&&wy===y)||catAt(x,y,cat.id))continue;
-      seen.add(key);queue.push({x,y,path:node.path.concat([[x,y]])});
+      const x=x0+dx,y=y0+dy,key=x+","+y;
+      if(seen.has(key)||!inside(x,y)||current.wallSet.has(key)||occupied.has(key))continue;
+      seen.add(key);previous.set(key,x0+","+y0);queue.push([x,y]);
     }
   }
   return null;
@@ -281,25 +297,28 @@ function renderBoard(){
   const width=current.shape[0].length,height=current.shape.length,area=$("boardArea"),gap=5;
   const cellSize=Math.floor(Math.min((area.clientWidth-22-gap*(width-1))/width,(area.clientHeight-22-gap*(height-1))/height,54));
   document.documentElement.style.setProperty("--cell",Math.max(20,cellSize)+"px");
-  board.style.setProperty("--cols",width);board.style.setProperty("--rows",height);board.innerHTML="";
+  board.style.setProperty("--cols",width);board.style.setProperty("--rows",height);
+  const cells=[],catsByCell=new Map();
+  for(const cat of cats)if(cat.active)catsByCell.set(cat.x+","+cat.y,cat);
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
     if(!inside(x,y)){
-      board.insertAdjacentHTML("beforeend",`<div class="cell void" style="grid-column:${x+1};grid-row:${y+1}"></div>`);
+      cells.push(`<div class="cell void" style="grid-column:${x+1};grid-row:${y+1}"></div>`);
       continue;
     }
-    const pos=`grid-column:${x+1};grid-row:${y+1}`;
-    if((current.walls||[]).some(([wx,wy])=>wx===x&&wy===y)){
-      board.insertAdjacentHTML("beforeend",`<div class="cell wall" style="${pos}" aria-label="stone">🪨</div>`);
+    const key=x+","+y,pos=`grid-column:${x+1};grid-row:${y+1}`;
+    if(current.wallSet.has(key)){
+      cells.push(`<div class="cell wall" style="${pos}" aria-label="stone">🪨</div>`);
       continue;
     }
-    const cat=cats.find(c=>c.active&&c.x===x&&c.y===y);
+    const cat=catsByCell.get(key);
     if(cat){
       const c=color(cat.color);
-      board.insertAdjacentHTML("beforeend",`<button type="button" class="cell apollo" data-cat="${cat.id}" style="${pos};${colorVars(c)};--bob-delay:${((x+y)%5)*-.55}s" aria-label="${c.id} Apollo at row ${y+1}, column ${x+1}">${catModel()}</button>`);
+      cells.push(`<button type="button" class="cell apollo" data-cat="${cat.id}" style="${pos};${colorVars(c)};--bob-delay:${((x+y)%5)*-.55}s" aria-label="${c.id} Apollo at row ${y+1}, column ${x+1}">${catModel()}</button>`);
     }else{
-      board.insertAdjacentHTML("beforeend",`<div class="cell floor ${y===height-1?"exit-cell":""}" id="cell-${x}-${y}" style="${pos}" aria-hidden="true"></div>`);
+      cells.push(`<div class="cell floor ${y===height-1?"exit-cell":""}" id="cell-${x}-${y}" style="${pos}" aria-hidden="true"></div>`);
     }
   }
+  board.innerHTML=cells.join("");
 }
 function renderTray(matched=[]){
   $("tray").innerHTML=Array.from({length:7},(_,i)=>{
@@ -319,8 +338,8 @@ function render(){
 function loadLevel(){
   runId++;busy=false;state="play";
   const definition=levelOrder[levelIndex];
-  current={...definition,shape:definition.layout.map(row=>row.replace(/[^#]/g,".")),
-    walls:definition.layout.flatMap((row,y)=>Array.from(row,(tile,x)=>tile==="X"?[x,y]:null).filter(Boolean))};
+  const walls=definition.layout.flatMap((row,y)=>Array.from(row,(tile,x)=>tile==="X"?x+","+y:null).filter(Boolean));
+  current={...definition,shape:definition.layout.map(row=>row.replace(/[^#]/g,".")),wallSet:new Set(walls)};
   cats=definition.layout.flatMap((row,y)=>Array.from(row,(tile,x)=>tile==="#"||tile==="X"?null:{x,y,color:TILE_COLORS[tile]}).filter(Boolean))
     .map((cat,i)=>({...cat,id:`${runId}-${i}`,active:true}));
   tray=[];
